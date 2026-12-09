@@ -1,0 +1,64 @@
+#!/bin/sh /etc/rc.common
+# nylon procd init script for OpenWrt.
+#
+# Install:
+#   cp openwrt/nylon.init /etc/init.d/nylon
+#   chmod +x /etc/init.d/nylon
+#   /etc/init.d/nylon enable
+#
+# Configuration lives in /etc/config/nylon (UCI, see openwrt/nylon.config)
+# and the mesh configs /etc/nylon/central.yaml + /etc/nylon/node.yaml.
+
+USE_PROCD=1
+START=99
+STOP=10
+
+NAME=nylon
+PROG=/usr/bin/nylon
+CONF_DIR=/etc/nylon
+
+start_service() {
+    local enabled cfg_dir extra_args verbose
+
+    cfg_dir="$CONF_DIR"
+    extra_args=""
+    verbose="0"
+
+    if [ -f "/etc/config/$NAME" ]; then
+        config_load "$NAME"
+        config_get_bool enabled "nylon" "enabled" 1
+        [ "$enabled" = "0" ] && return 0
+        config_get cfg_dir "nylon" "config_dir" "$CONF_DIR"
+        config_get extra_args "nylon" "extra_args" ""
+        config_get verbose "nylon" "verbose" "0"
+    fi
+
+    if [ ! -x "$PROG" ]; then
+        echo "nylon: $PROG not found — build it with openwrt/build-on-device.sh" >&2
+        return 1
+    fi
+    if [ ! -f "$cfg_dir/central.yaml" ]; then
+        echo "nylon: $cfg_dir/central.yaml missing — see openwrt/README.md and example/sample-central.yaml" >&2
+        return 1
+    fi
+    if [ ! -f "$cfg_dir/node.yaml" ]; then
+        echo "nylon: $cfg_dir/node.yaml missing — generate a key with 'nylon genkey', see openwrt/node.yaml.sample" >&2
+        return 1
+    fi
+
+    procd_open_instance
+    procd_set_param command "$PROG" run -c "$cfg_dir/central.yaml" -n "$cfg_dir/node.yaml"
+    [ "$verbose" = "1" ] && procd_append_param --verbose
+    [ -n "$extra_args" ] && procd_append_param $extra_args
+    procd_set_param respawn "${respawn_threshold:-3600}" "${respawn_timeout:-5}" "${respawn_retry:-0}"
+    procd_set_param stdout 1
+    procd_set_param stderr 1
+    procd_set_param file "$cfg_dir/central.yaml" "$cfg_dir/node.yaml"
+    procd_close_instance
+}
+
+reload_service() {
+    # nylon reload asks the running daemon (IPC over the nylon interface)
+    # to re-read its configuration without a restart.
+    /usr/bin/nylon reload || restart
+}

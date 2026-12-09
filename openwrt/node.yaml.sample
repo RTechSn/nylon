@@ -1,0 +1,20 @@
+# /etc/nylon/node.yaml — node identity for this OpenWrt router.
+#
+# Generate your private key on the device with:
+#   nylon genkey          # private key to stdout, public key to stderr
+#
+# The PUBLIC key goes into central.yaml (routers: -> pubkey:), the PRIVATE
+# key stays here. Never copy a key from another node.
+key: <run-nylon-genkey-and-paste-private-key-here>
+id: openwrt-gw
+port: 57175 # UDP port nylon listens on (default 57175)
+
+# The options below are the usual choices for an OpenWrt gateway; see
+# example/sample-node.yaml in the repo for the full reference.
+use_system_routing: false # peers deliver traffic via the nylon TUN interface
+interface_name: ""        # default "nylon"; set e.g. "nylon0" to pick a fixed name
+
+# Optional: bootstrap central.yaml automatically on first start
+# dist:
+#   url: https://your-server.example.com/network1.nybundle
+#   key: <central-distribution-public-key>
