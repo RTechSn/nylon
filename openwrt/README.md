@@ -17,7 +17,7 @@ branch: linux/amd64 (and the fix in this branch additionally unblocks
 | Disk | ~3 GB free on the root filesystem (Go toolchain ~250 MB + module cache ~700 MB + build cache ~1 GB + sources ~50 MB) |
 | RAM | ≥2 GB to build `nylon`; `nylon-lb` wants more — add swap or use `BUILD_LB=0` on small systems |
 | Network | internet access to github.com and go.dev / proxy.golang.org |
-| Packages | `git`, `ca-bundle`, `kmod-tun` (installed by the script); `nftables` kernel modules are part of the default 25.12 firewall (fw4) |
+| Packages | `git` **+ `git-http`** (HTTP remote helpers), `ca-bundle`, `kmod-tun` (installed by the script); `nftables` kernel modules are part of the default 25.12 firewall (fw4) |
 
 ## 2. Build on the device
 
@@ -113,6 +113,11 @@ Service management:
   mkswap /opt/swapfile && swapon /opt/swapfile
   ```
   (busybox `mkswap`/`swapon` are included in default OpenWrt). Rebuild.
+- **`git: 'remote-https' is not a git command` / `remote helper 'https'
+  aborted session`** — the minimal OpenWrt `git` package does not ship HTTP
+  remote helpers. Fix: `opkg install git-http`. The build script installs
+  `git-http` automatically and, if cloning still fails, falls back to a
+  plain tarball download (no git needed).
 - **`git clone` fails with TLS errors** — `opkg install ca-bundle`.
 - **`open /dev/net/tun: no such device`** at runtime — `opkg install kmod-tun`.
 - **`go: download ... connection refused`** — proxy.golang.org must be

@@ -35,9 +35,11 @@ fetch() {
 
 # --- package dependencies ----------------------------------------------------
 if command -v opkg >/dev/null 2>&1; then
-    msg "installing opkg packages: git, ca-bundle, kmod-tun"
+    msg "installing opkg packages: git, git-http, ca-bundle, kmod-tun"
     opkg update
-    opkg install git ca-bundle kmod-tun
+    # git-http provides git-remote-http(s); the minimal OpenWrt 'git' package
+    # does NOT include it (error: "git: 'remote-https' is not a git command")
+    opkg install git git-http ca-bundle kmod-tun
 elif command -v apk >/dev/null 2>&1; then
     apk add git ca-certificates
 else
@@ -63,13 +65,30 @@ export CGO_ENABLED=0       # pure Go build: static binary, no libc dependency
 
 # --- sources --------------------------------------------------------------------
 SRC="$PREFIX/nylon-src"
-if [ ! -d "$SRC/.git" ]; then
+REPO_PATH=$(printf '%s' "$REPO_URL" | sed -e 's#https://github.com/##' -e 's#\.git$##')
+
+download_tarball() {
+    # git-free fallback: a plain branch archive from GitHub
+    fetch "https://codeload.github.com/${REPO_PATH}/tar.gz/refs/heads/${REPO_REF}" /tmp/nylon-src.tgz
+    ( cd "$PREFIX" && tar -xzf /tmp/nylon-src.tgz )
+    rm -rf "$SRC"
+    mv "$PREFIX/nylon-${REPO_REF}" "$SRC"
+    msg "note: tarball checkout has no git metadata; the binary version will be 'dev'"
+}
+
+if [ ! -d "$SRC" ]; then
     msg "cloning $REPO_URL branch $REPO_REF"
-    git clone --depth 1 --branch "$REPO_REF" "$REPO_URL" "$SRC"
-else
+    if ! git clone --depth 1 --branch "$REPO_REF" "$REPO_URL" "$SRC"; then
+        msg "git clone failed — falling back to a plain tarball download"
+        download_tarball
+    fi
+elif [ -d "$SRC/.git" ]; then
     msg "updating existing clone at $SRC"
     git -C "$SRC" fetch --depth 1 origin "$REPO_REF"
     git -C "$SRC" checkout FETCH_HEAD
+else
+    msg "existing tarball checkout at $SRC — refreshing from $REPO_REF"
+    download_tarball
 fi
 
 # --- build ------------------------------------------------------------------------
