@@ -27,7 +27,7 @@ func tosControlMessage(tos byte, is6 bool) []byte {
 		hdr := (*unix.Cmsghdr)(unsafe.Pointer(&buf[0]))
 		hdr.Level = unix.IPPROTO_IPV6
 		hdr.Type = unix.IPV6_TCLASS
-		hdr.Len = uint64(unix.CmsgLen(4))
+		putCmsgLen(hdr, 4)
 		*(*int32)(unsafe.Pointer(&buf[unix.CmsgLen(0)])) = int32(tos)
 		return buf
 	}
@@ -35,9 +35,22 @@ func tosControlMessage(tos byte, is6 bool) []byte {
 	hdr := (*unix.Cmsghdr)(unsafe.Pointer(&buf[0]))
 	hdr.Level = unix.IPPROTO_IP
 	hdr.Type = unix.IP_TOS
-	hdr.Len = uint64(unix.CmsgLen(1))
+	putCmsgLen(hdr, 1)
 	buf[unix.CmsgLen(0)] = tos
 	return buf
+}
+
+// putCmsgLen stores unix.CmsgLen(dataLen) in hdr.Len, whose width is
+// architecture-dependent: uint64 on 64-bit Linux, uint32 on 32-bit Linux.
+// An explicit conversion to either type breaks the other architecture, so
+// the store is done through a pointer whose width matches the field.
+func putCmsgLen(hdr *unix.Cmsghdr, dataLen int) {
+	switch unsafe.Sizeof(hdr.Len) {
+	case 8:
+		*(*uint64)(unsafe.Pointer(&hdr.Len)) = uint64(unix.CmsgLen(dataLen))
+	case 4:
+		*(*uint32)(unsafe.Pointer(&hdr.Len)) = uint32(unix.CmsgLen(dataLen))
+	}
 }
 
 // appendTOSControl appends a rendered TOS control message to control. The
